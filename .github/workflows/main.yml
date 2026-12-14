@@ -1,10 +1,9 @@
-name: Build AM TO CAPCUT CONVERTER APK
+name: Build Android APK
 
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
+    branches: [ main, master ]
 
 permissions:
   contents: read
@@ -12,45 +11,47 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Java
+      - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Locate source ZIP
-        run: |
-          ZIP=$(find . -maxdepth 2 -name "AM_TO_CAPCUT_CONVERTER_v0.7.0_SOURCE.zip" | head -n 1)
-          if [ -z "$ZIP" ]; then
-            echo "SOURCE ZIP NOT FOUND"
-            exit 1
-          fi
-          echo "SOURCE_ZIP=$ZIP" >> "$GITHUB_ENV"
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
 
-      - name: Extract source
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+
+      - name: Extract project source ZIP
+        shell: bash
         run: |
-          mkdir extracted
+          set -euo pipefail
+          SOURCE_ZIP="./AM_TO_CAPCUT_CONVERTER_v0.7.0_SOURCE.zip"
+          test -f "$SOURCE_ZIP" || { echo "Source ZIP not found: $SOURCE_ZIP"; ls -la; exit 1; }
+          mkdir -p extracted
           unzip -q "$SOURCE_ZIP" -d extracted
-          find extracted -name gradlew -type f
+          PROJECT_FILE="$(find extracted -type f -name settings.gradle.kts -print -quit)"
+          test -n "$PROJECT_FILE" || { echo 'settings.gradle.kts not found in extracted ZIP'; find extracted -maxdepth 4 -type f; exit 1; }
+          PROJECT_DIR="$(dirname "$PROJECT_FILE")"
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Project directory: $PROJECT_DIR"
 
-      - name: Build APK
-  run: |
-    PROJECT_DIR=$(find extracted -name settings.gradle.kts -printf '%h\n' | head -n 1)
+      - name: Build debug APK
+        run: gradle -p "$PROJECT_DIR" --no-daemon assembleDebug
 
-    if [ -z "$PROJECT_DIR" ]; then
-      echo "PROJECT DIRECTORY NOT FOUND"
-      exit 1
-    fi
-
-    gradle -p "$PROJECT_DIR" --no-daemon assembleDebug
-
-      - name: Upload APK
+      - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: AM-TO-CAPCUT-CONVERTER-APK
-          path: extracted/**/app/build/outputs/apk/debug/*.apk
+          name: AM-TO-CAPCUT-CONVERTER-v0.7.0-debug-apk
+          path: extracted/**/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
