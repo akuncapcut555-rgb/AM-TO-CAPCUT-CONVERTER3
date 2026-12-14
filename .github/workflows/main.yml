@@ -39,15 +39,15 @@ jobs:
           find extracted -name gradlew -type f
 
       - name: Build APK
-        run: |
-          GRADLEW=$(find extracted -name gradlew -type f | head -n 1)
-          if [ -z "$GRADLEW" ]; then
-            echo "GRADLEW NOT FOUND"
-            exit 1
-          fi
-          chmod +x "$GRADLEW"
-          cd "$(dirname "$GRADLEW")"
-          ./gradlew assembleDebug
+  run: |
+    PROJECT_DIR=$(find extracted -name settings.gradle.kts -printf '%h\n' | head -n 1)
+
+    if [ -z "$PROJECT_DIR" ]; then
+      echo "PROJECT DIRECTORY NOT FOUND"
+      exit 1
+    fi
+
+    gradle -p "$PROJECT_DIR" --no-daemon assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
