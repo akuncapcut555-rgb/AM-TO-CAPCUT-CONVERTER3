@@ -3,7 +3,9 @@ name: Build Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [ main, master ]
+    branches:
+      - main
+      - master
 
 permissions:
   contents: read
@@ -11,6 +13,11 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -26,30 +33,62 @@ jobs:
         with:
           gradle-version: '8.9'
 
-          - name: Set up Android SDK
-            uses: android-actions/setup-android@v4
-            with:
-              packages: 'platform-tools'
+      - name: Find Android SDK manager
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
+          if [ -z "$SDKMANAGER" ]; then
+            echo "sdkmanager was not found"
+            exit 1
+          fi
+          echo "SDKMANAGER=$SDKMANAGER" >> "$GITHUB_ENV"
+
+      - name: Accept Android SDK licenses
+        shell: bash
+        run: |
+          set -euo pipefail
+          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses >/dev/null || true
 
       - name: Install Android SDK packages
-        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" \
+            'platform-tools' \
+            'platforms;android-35' \
+            'build-tools;35.0.0'
 
       - name: Extract project source ZIP
         shell: bash
         run: |
           set -euo pipefail
-          SOURCE_ZIP="./AM_TO_CAPCUT_CONVERTER_v0.7.0_SOURCE.zip"
-          test -f "$SOURCE_ZIP" || { echo "Source ZIP not found: $SOURCE_ZIP"; ls -la; exit 1; }
+          SOURCE_ZIP="$GITHUB_WORKSPACE/AM_TO_CAPCUT_CONVERTER_v0.7.0_SOURCE.zip"
+
+          if [ ! -f "$SOURCE_ZIP" ]; then
+            echo "Source ZIP not found"
+            ls -la
+            exit 1
+          fi
+
           mkdir -p extracted
-          unzip -q "$SOURCE_ZIP" -d extracted
-          PROJECT_FILE="$(find extracted -type f -name settings.gradle.kts -print -quit)"
-          test -n "$PROJECT_FILE" || { echo 'settings.gradle.kts not found in extracted ZIP'; find extracted -maxdepth 4 -type f; exit 1; }
-          PROJECT_DIR="$(dirname "$PROJECT_FILE")"
+          unzip -oq "$SOURCE_ZIP" -d extracted
+
+          SETTINGS_FILE="$(find extracted -type f -name settings.gradle.kts -print -quit)"
+
+          if [ -z "$SETTINGS_FILE" ]; then
+            echo "settings.gradle.kts not found"
+            exit 1
+          fi
+
+          PROJECT_DIR="$(dirname "$SETTINGS_FILE")"
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-          echo "Project directory: $PROJECT_DIR"
 
       - name: Build debug APK
-        run: gradle -p "$PROJECT_DIR" --no-daemon assembleDebug
+        shell: bash
+        run: |
+          set -euo pipefail
+          gradle -p "$PROJECT_DIR" --no-daemon assembleDebug
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
