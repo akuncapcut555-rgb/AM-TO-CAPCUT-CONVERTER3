@@ -63,7 +63,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          SOURCE_ZIP="$GITHUB_WORKSPACE/AM_TO_CAPCUT_CONVERTER_v0.7.0_SOURCE_FIXED.zip"
+          SOURCE_ZIP="$GITHUB_WORKSPACE/AM_TO_CAPCUT_CONVERTER_v0.7.0_SOURCE_FIXED2.zip"
 
           if [ ! -f "$SOURCE_ZIP" ]; then
             echo "Source ZIP not found"
