@@ -1,20 +1,56 @@
-      - name: Install Android SDK
-        run: |
-          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" \
-            -name sdkmanager -type f | sort -V | tail -n 1)
+name: Build AM TO CAPCUT CONVERTER APK
 
-          if [ -z "$SDKMANAGER" ]; then
-            echo "SDKMANAGER NOT FOUND"
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Locate source ZIP
+        run: |
+          ZIP=$(find . -maxdepth 2 -name "AM_TO_CAPCUT_CONVERTER_v0.7.0_SOURCE.zip" | head -n 1)
+          if [ -z "$ZIP" ]; then
+            echo "SOURCE ZIP NOT FOUND"
             exit 1
           fi
+          echo "SOURCE_ZIP=$ZIP" >> "$GITHUB_ENV"
 
-          echo "Using SDKMANAGER: $SDKMANAGER"
+      - name: Extract source
+        run: |
+          mkdir extracted
+          unzip -q "$SOURCE_ZIP" -d extracted
+          find extracted -name gradlew -type f
 
-          yes | "$SDKMANAGER" \
-            --sdk_root="$ANDROID_HOME" --licenses || true
+      - name: Build APK
+        run: |
+          GRADLEW=$(find extracted -name gradlew -type f | head -n 1)
+          if [ -z "$GRADLEW" ]; then
+            echo "GRADLEW NOT FOUND"
+            exit 1
+          fi
+          chmod +x "$GRADLEW"
+          cd "$(dirname "$GRADLEW")"
+          ./gradlew assembleDebug
 
-          "$SDKMANAGER" \
-            --sdk_root="$ANDROID_HOME" \
-            "platform-tools" \
-            "platforms;android-35" \
-            "build-tools;35.0.0"
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: AM-TO-CAPCUT-CONVERTER-APK
+          path: extracted/**/app/build/outputs/apk/debug/*.apk
